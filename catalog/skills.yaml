@@ -450,6 +450,18 @@ skills:
     avoid_when:
       - "the request is a read-only review without authorization to edit comments or code"
 
+  pstack/no-prose:
+    source: pstack
+    path: vendors/pstack/skills/no-prose/SKILL.md
+    categories: [skill-authoring, refactoring]
+    use_when:
+      - "the user wants agent-facing docs, rules and skills audited, enforceable rules moved into types, lints or tests, and the remaining prose pruned by a blinded ablation eval"
+    avoid_when:
+      - "the starting point is a recurring agent mistake rather than existing prose, or only a writing-style edit is wanted"
+    cost: high
+    requires: [subagents, isolated-outputs]
+    invokes: [pstack/principle-encode-lessons-in-structure]
+
   pstack/poteto-mode:
     source: pstack
     path: vendors/pstack/skills/poteto-mode/SKILL.md
@@ -654,6 +666,17 @@ skills:
       - "the user already provided a complete state capsule or only wants a recap of the current chat"
     invokes: [pstack/unslop]
 
+  pstack/reframe:
+    source: pstack
+    path: vendors/pstack/skills/reframe/SKILL.md
+    categories: [clarification, learning]
+    use_when:
+      - "the user describes what they are building in their own words and wants the expert terms for it, with terms borrowed from neighboring fields and the description rewritten with them"
+    avoid_when:
+      - "the user wants a prompt deepened or the task done rather than its vocabulary taught"
+    requires:
+      - "network access to open and confirm every cited source"
+
   pstack/reflect:
     source: pstack
     path: vendors/pstack/skills/reflect/SKILL.md
@@ -687,10 +710,12 @@ skills:
     categories: [architecture, testing]
     use_when:
       - "a stateful system needs a TLA+ model check and a Mermaid chart showing paths to invariant violations"
+      - "a Lean 4 theorem needs its lemma dependencies and proof tree drawn as Mermaid, with unproven gaps, failing steps, native code and custom axioms reported"
     avoid_when:
-      - "the task only needs a diagram without model checking"
+      - "the task only needs a diagram without model checking or a proof audit"
     requires:
-      - "a TypeScript-capable runtime and network access for the initial TLC and Java installation"
+      - "a TypeScript-capable runtime (Node 22.18+, Bun or Deno) and network access for the initial TLC and Java installation"
+      - "for Lean 4 proofs, a file pinned to Lean v4.34.1 or standalone with no lean-toolchain"
 
   pstack/swarm:
     source: pstack
