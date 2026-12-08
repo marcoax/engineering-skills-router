@@ -1,7 +1,7 @@
 # Written by scripts/update --approve: the vendor revision each source's catalog entries were
 # last reviewed against. The submodule gitlinks pin what is checked out; this records what was reviewed.
 reviewed:
-  pstack: c3464c11c60b1352d5e8f5f0428a3a6943837568
-  mattpocock: abeeaf95660ba9e8b7c753eb38f441ca707a8823
-  addyosmani: 8c99fa36d90068c82d547f7c12a9d67a3e95f4ee
-  modern-web-guidance: 64a6d708f5a43f2cd3fde5d4d7db3905ba1bdf65
+  pstack: 16c0dd4f8ba0b3a56e73216298948df6950f2d55
+  mattpocock: 9169c92c5e536f285f006f878095963b4afc675e
+  addyosmani: 57d90c8b288b6d87787e6451f24af6e095ef4488
+  modern-web-guidance: 583b65a74d801452949eee62242c1e432b804b1e
