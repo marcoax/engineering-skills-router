@@ -2,9 +2,9 @@
 
 Read from SKILL.md before showing the workflow (§5), and again when a review step runs (§6).
 
-Every step that reviews code (`review`, `framework-review`, `security`, `independent-review`, and the fresh re-check after fixes) is a **cross-family review**. It runs on the family opposite to the one the last code-writing step (implementation, or its fixes) actually ran on. That holds whatever `primary` or a review phase's `model` in `preferences.yaml` says: `scripts/state <target repo> start <n|id>` resolves and records that dispatch model. Why: [ADR 0001](../../docs/adr/0001-single-cross-family-review.md).
+Every step that reviews code (`review`, `framework-review`, `security`, `independent-review`, and the fresh re-check after fixes) is a **cross-family review**. It runs on the family opposite to the one the last code-writing step (implementation, or its fixes) actually ran on. An exact phase model can select a model within the reviewer's family, never change that family: `scripts/state <target repo> start <n|id>` resolves and records the model. Why: [ADR 0001](../../docs/adr/0001-single-cross-family-review.md).
 
-The implementation's family is the one it actually runs on ([models.md](models.md)). In Claude Code that is `claude` even when `primary` is `openai`, so the reviews go to `openai`. On Pi with `primary openai`, the implementation runs on gpt, so the reviews go to `claude`. When a preference would put a review on the writer's family, say so once in the workflow: `review: preferences.yaml sets review on <family>, the writer's family: runs on <other>`.
+The implementation's family is the one it actually runs on ([models.md](models.md)). In Claude Code that is `claude` even when `primary` is `openai`, so the reviews go to `openai`. On Pi the implementation follows its phase preference, so it need not run on the primary family. If the workflow uses the family default instead of an exact review override because it belongs to the writer's family, show the model the review will actually use.
 
 ## Before showing the workflow
 

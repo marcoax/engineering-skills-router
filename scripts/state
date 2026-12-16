@@ -375,8 +375,11 @@ if (command === 'primary' && !args.length) {
     die(e.message);
   }
   const preset = models.presetPrimary(prefs());
-  if ('json' in flags) console.log(JSON.stringify({ preferences: preset, options: models.primaryOptions(state, prefs()) }));
-  else console.log(preset ? models.primaryPreset(state, prefs()) : models.primaryQuestion(state, prefs()));
+  if ('json' in flags) {
+    const result = { preferences: preset, options: models.primaryOptions(state, prefs()) };
+    if (prefs().primary === 'session') result.sessionPrimary = models.sessionPrimary(flags.model, prefs());
+    console.log(JSON.stringify(result));
+  } else console.log(preset ? models.primaryPreset(state, prefs()) : models.primaryQuestion(state, prefs()));
   process.exit(0);
 }
 

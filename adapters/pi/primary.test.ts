@@ -120,6 +120,21 @@ test("Pi asks nothing when preferences.yaml sets primary, and names the family a
 	}
 });
 
+test("session routing uses the active configured model without a second choice", async () => {
+	const f = fixture("selecting", "session");
+	try {
+		const ctx = { hasUI: true, ui: { select: async () => assert.fail("asked despite session routing") } };
+		await assert.rejects(run(f, { ...ctx, model: { provider: "openai-codex", id: "gpt-6.2-sol" } }), /Select one of/);
+		assert.equal(f.primary(), "claude");
+		assert.match(await run(f, { ...ctx, model: { provider: "openai-codex", id: "gpt-6-sol" } }), /Primary follows the Pi session model/);
+		assert.equal(f.primary(), "openai");
+		await run(f, { ...ctx, model: { provider: "anthropic", id: "claude-opus-5-5" } });
+		assert.equal(f.primary(), "claude");
+	} finally {
+		f.cleanup();
+	}
+});
+
 test("the answer is stored as the Pi session, which another session's workflow refuses", async () => {
 	const f = fixture();
 	const saved = { ...process.env };

@@ -20,6 +20,10 @@ _Avoid_: direct work (which already means work without a vendor skill)
 Advice on which skill best fits a task, with a reason and any useful alternatives. A recommendation leaves execution to the user's subsequent choice.
 _Avoid_: workflow proposal (for a recommendation of one skill)
 
+**Session model**:
+The model running the main conversation that coordinates the workflow, as distinct from the **step model** a delegated step uses.
+_Avoid_: primary family, step model
+
 **Step model**:
 The model a step actually ran on. Every step that ran has one; only a step that did not run has none.
 _Avoid_: session model (for a step), default model
@@ -69,7 +73,7 @@ A step whose agent stopped before handing back (timeout, quota, unavailable mode
 _Avoid_: failed step, crashed step
 
 **Primary family**:
-The model family (`claude` or `openai`) a run's steps run on unless their phase sets its own. Each run keeps its own in `.router/state.json`, starting from `primary` in the user's `preferences.yaml`.
+The family (`claude` or `openai`) used as the basis for a run's model routing. It can follow the **session model**, but does not change it.
 _Avoid_: default model, main model
 
 **Primary question**:
