@@ -190,7 +190,8 @@ function present(state, prefs) {
     const head = s.skill ? `${s.skill}   ${Catalog.arr(s.phases).join(', ') || s.id}` : `${s.id}   ${s.summary}`;
     const inside = s.covered_by ? `   inside ${s.covered_by}` : '';
     const reviews = Catalog.arr(s.phases).some((p) => models.REVIEW_PHASES.includes(p));
-    const model = s.model ?? (reviews && !s.covered_by ? models.stepModel(state, s, prefs) : null);
+    const configured = s.skill && prefs[s.phases?.[0]]?.model;
+    const model = s.model ?? ((reviews || configured) && !s.covered_by ? models.stepModel(state, s, prefs) : null);
     const on = model ? `   on ${model}${s.effort ? ` · effort ${s.effort}` : ''}` : '';
     const switched = s.optional && s.status === 'skipped' && s.outcome === OFF ? '   (off)' : '';
     const checkpoint = s.confirm ? '   ⏸' : '';

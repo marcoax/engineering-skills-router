@@ -5,6 +5,8 @@ const FAMILIES = ['claude', 'openai'];
 const DEFAULT_MODELS = { claude: 'claude-bridge/claude-opus-5-5', openai: 'openai-codex/gpt-6-sol' };
 
 const other = (family) => FAMILIES.find((f) => f !== family);
+const isModel = (id) => typeof id === 'string' && /^[^\s/]+\/\S+$/.test(id);
+const bare = (id) => id.split('/').pop();
 // The family the user's preferences name as `primary`, or null when they name none.
 const presetPrimary = (prefs) => (FAMILIES.includes(prefs.primary) ? prefs.primary : null);
 const preferredPrimary = (prefs) => presetPrimary(prefs) ?? 'claude';
@@ -12,10 +14,16 @@ const preferredPrimary = (prefs) => presetPrimary(prefs) ?? 'claude';
 const runPrimary = (state, prefs) => (FAMILIES.includes(state.primary) ? state.primary : preferredPrimary(prefs));
 const familyModel = (family, prefs) => prefs.models?.[family] ?? DEFAULT_MODELS[family];
 
-// The family set as `model` for the first phase, else the run's primary.
+// Pi may expose the same configured model under a different provider alias.
+const sessionPrimary = (id, prefs) => id ? FAMILIES.find((f) => bare(familyModel(f, prefs)) === bare(id)) ?? null : null;
+
+const phasePreference = (phases, prefs) => prefs[phases?.[0]]?.model;
 function phaseFamily(phases, state, prefs) {
-  const override = prefs[phases?.[0]]?.model;
-  return FAMILIES.includes(override) ? override : runPrimary(state, prefs);
+  const override = phasePreference(phases, prefs);
+  if (FAMILIES.includes(override)) return override;
+  const primary = runPrimary(state, prefs);
+  if (override === 'opposite') return other(primary);
+  return (isModel(override) ? modelFamily(override, prefs) : null) ?? primary;
 }
 
 // Phases of a step that reviews code, and of a step that writes it (ADR 0001).
@@ -27,8 +35,7 @@ const has = (step, list) => (step?.phases ?? []).some((p) => list.includes(p));
 // null when it names neither.
 function modelFamily(id, prefs) {
   if (typeof id !== 'string' || !id) return null;
-  const bare = (m) => m.split('/').pop();
-  const exact = FAMILIES.find((f) => bare(familyModel(f, prefs)) === bare(id));
+  const exact = sessionPrimary(id, prefs);
   if (exact) return exact;
   if (/claude|opus|sonnet|haiku/i.test(id)) return 'claude';
   if (/gpt|codex|openai/i.test(id)) return 'openai';
@@ -42,7 +49,7 @@ const writerFamily = (writer, state, prefs) =>
 
 // A step's family. A review step (review, framework-review, security, independent-review) is a
 // cross-family review: it runs on the family opposite to the last earlier step that wrote the
-// code, whatever a phase's `model` says. Every other step: its first phase's `model`, else the
+// code, irrespective of the selected model within that family. Every other step: its first phase's `model`, else the
 // run's primary.
 function stepFamily(state, step, prefs) {
   if (!has(step, REVIEW_PHASES) || has(step, WRITING_PHASES)) return phaseFamily(step.phases, state, prefs);
@@ -59,7 +66,9 @@ function writerOf(state, step) {
 // family's model and the preferences' effort (null: the harness default).
 function fixesDispatch(state, step, prefs) {
   const writer = writerOf(state, step);
-  return { model: writer?.model ?? familyModel(writerFamily(writer, state, prefs), prefs), effort: writer?.effort ?? prefs.effort ?? null };
+  const configured = phasePreference(writer?.phases ?? ['implementation'], prefs);
+  const fallback = isModel(configured) ? configured : familyModel(writerFamily(writer, state, prefs), prefs);
+  return { model: writer?.model ?? fallback, effort: writer?.effort ?? prefs.effort ?? null };
 }
 
 // For a review step that ran: true when it ran on a family other than the step that wrote the
@@ -72,7 +81,13 @@ function crossFamily(state, step, prefs) {
   return reviewer && wrote ? reviewer !== wrote : null;
 }
 
-const stepModel = (state, step, prefs) => familyModel(stepFamily(state, step, prefs), prefs);
+function stepModel(state, step, prefs) {
+  const family = stepFamily(state, step, prefs);
+  const configured = phasePreference(step.phases, prefs);
+  const review = has(step, REVIEW_PHASES) && !has(step, WRITING_PHASES);
+  if (isModel(configured) && (!review || modelFamily(configured, prefs) === family)) return configured;
+  return familyModel(family, prefs);
+}
 
 const modelsLine = (state, prefs) => `Models: ${FAMILIES.map((f) => `${f} ${familyModel(f, prefs)}`).join(' · ')}`
   + ` · primary ${runPrimary(state, prefs)} · effort ${prefs.effort ?? 'harness default'}`;
@@ -100,4 +115,4 @@ function primaryAnswer(state, prefs, answer) {
   return (options.find((o) => o.family === answer) ?? options[Number(answer) - 1])?.family ?? null;
 }
 
-module.exports = { FAMILIES, REVIEW_PHASES, modelFamily, crossFamily, fixesDispatch, presetPrimary, preferredPrimary, primaryPreset, runPrimary, stepFamily, stepModel, modelsLine, primaryOptions, primaryQuestion, primaryAnswer };
+module.exports = { FAMILIES, REVIEW_PHASES, isModel, sessionPrimary, modelFamily, crossFamily, fixesDispatch, presetPrimary, preferredPrimary, primaryPreset, runPrimary, stepFamily, stepModel, modelsLine, primaryOptions, primaryQuestion, primaryAnswer };

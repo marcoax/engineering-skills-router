@@ -78,6 +78,37 @@ test('compose --new builds a selecting state from the classification and the sel
   assert.deepEqual(f.ids(), ['specification', 'branch', 'implementation', 'testing', 'review', 'verification', 'pull-request']);
 });
 
+test('Opus and Astra orchestrators swap writers and keep both reviews cross-family', (t) => {
+  const opus = 'claude-bridge/claude-opus-5-5';
+  const astra = 'openai-codex/gpt-6.3-astra';
+  const sol = 'openai-codex/gpt-6.2-sol';
+  for (const [family, writer, reviewer, security] of [
+    ['claude', astra, opus, opus], ['openai', opus, sol, astra],
+  ]) {
+    const f = fixture(t);
+    fs.writeFileSync(path.join(f.env.ENGINEERING_ROUTER_CONFIG, 'preferences.yaml'), `preferences:
+  primary: session
+  models: {claude: ${opus}, openai: ${astra}}
+  implementation: {model: opposite}
+  review: {model: ${sol}}
+  code-understanding: {model: ${sol}}
+  pull-request: {model: ${sol}}
+`);
+    f.ok(f.compose({ selection: { ...FEATURE,
+      phases: [phase('code-understanding', 'pstack/how'), ...FEATURE.phases, phase('security', 'addyosmani/security-and-hardening')],
+      omitted: FEATURE.omitted.filter((x) => x.phase !== 'security'),
+    } }));
+    f.ok(f.st('primary', family));
+    const workflow = f.ok(f.st('show')).split('\n');
+    for (const [id, model] of Object.entries({ implementation: writer, review: reviewer, security, 'pull-request': sol, 'code-understanding': sol })) {
+      assert.ok(workflow.some((line) => line.includes(`   ${id}   on ${model}`)), `${family}: expected ${id} on ${model}`);
+    }
+    f.ok(f.st('reply', 'go'));
+    assert.ok(f.ok(f.st('start', 'implementation')).includes(`model: ${writer}`));
+    assert.equal(f.step('implementation').model, writer);
+  }
+});
+
 test('each step carries the selection unchanged; covered steps keep the pick, optional steps start off', (t) => {
   const f = fixture(t);
   const out = f.ok(f.compose());

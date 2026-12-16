@@ -12,7 +12,7 @@ const TOOL = "router_primary";
 
 // `scripts/state <target> primary --json`: the family the preferences set (or null) and the options.
 type Option = { family: string; label: string; current: boolean };
-type Primary = { preferences: string | null; options: Option[] };
+type Primary = { preferences: string | null; options: Option[]; sessionPrimary?: string | null };
 
 // Runs as `session`, the Pi session the tool was called in: only the workflow's owner may answer (ADR 0002).
 async function runState(root: string, target: string, session: string | undefined, ...args: string[]): Promise<string> {
@@ -31,17 +31,22 @@ export default function registerPrimaryQuestion(pi: ExtensionAPI, Type: typeof T
 		name: TOOL,
 		label: "Router primary family",
 		description:
-			"Engineering router: ask the user which model family is primary for a new run, before the workflow is shown, and store the answer in .router/state.json. Pi shows a select menu, the current family preselected; without a selector it returns the numbered question for the router to ask. When preferences.yaml sets primary, it asks nothing and returns the family to show in the workflow.",
+			"Engineering router: settle the primary family for a new run and store it in .router/state.json. With primary: session it uses Pi's active configured model without asking. A fixed primary also skips the question; otherwise it shows a menu or returns a numbered question without a selector.",
 		promptGuidelines: [`Use ${TOOL} only when the engineering-router skill says to ask the primary question.`],
 		parameters: Type.Object({
 			root: Type.String({ description: "The router checkout (repo root) the run works from" }),
 			target: Type.String({ description: "The target repo holding .router/state.json" }),
 		}),
-		async execute(_id, { root, target }, _signal, _update, ctx: Pick<ExtensionToolContext, "hasUI" | "ui" | "sessionManager">) {
+		async execute(_id, { root, target }, _signal, _update, ctx: Pick<ExtensionToolContext, "hasUI" | "ui" | "sessionManager" | "model">) {
 			const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 			const session = ctx.sessionManager?.getSessionId();
 			const state = (r: string, t: string, ...args: string[]) => runState(r, t, session, ...args);
-			const { preferences, options }: Primary = JSON.parse(await state(root, target, "--json"));
+			const active = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : "";
+			const { preferences, options, sessionPrimary }: Primary = JSON.parse(await state(root, target, "--json", "--model", active));
+			if (sessionPrimary !== undefined) {
+				if (!sessionPrimary) throw new Error(`primary: session cannot match ${active || "the current Pi model"}. Select one of ${options.map((o) => o.label).join(" or ")} in Pi, then retry before showing the workflow.`);
+				return reply(`${await state(root, target, sessionPrimary)}\nPrimary follows the Pi session model: ${active}.`);
+			}
 			// A family set in preferences.yaml is the user's answer already: no question.
 			if (preferences) return reply(await state(root, target));
 			if (!ctx.hasUI) {
