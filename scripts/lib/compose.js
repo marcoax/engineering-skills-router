@@ -28,7 +28,7 @@ function order(path, type, phases) {
   const build = [...BUILD];
   // A refactor is implemented via refactoring or architecture (§2): refactoring has its place in the
   // build, and architecture moves there only when neither implementation nor refactoring is selected.
-  if (type === 'refactor' && !phases.some((p) => ['implementation', 'refactoring'].includes(p))) build.unshift(...front.splice(front.indexOf('architecture'), 1));
+  if (models.architectureImplements(type, phases)) build.unshift(...front.splice(front.indexOf('architecture'), 1));
   const checks = CHECKS[path] ?? CHECKS.full;
   return [...front, 'branch', ...build, '*', ...checks, ...(path === 'light' ? [] : ['verification']), ...END];
 }

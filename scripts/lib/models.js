@@ -6,7 +6,7 @@ const DEFAULT_MODELS = { claude: 'claude-bridge/claude-opus-5-5', openai: 'opena
 
 const other = (family) => FAMILIES.find((f) => f !== family);
 const isModel = (id) => typeof id === 'string' && /^[^\s/]+\/\S+$/.test(id);
-const bare = (id) => id.split('/').pop();
+const modelId = (id) => id.slice(id.indexOf('/') + 1);
 // The family the user's preferences name as `primary`, or null when they name none.
 const presetPrimary = (prefs) => (FAMILIES.includes(prefs.primary) ? prefs.primary : null);
 const preferredPrimary = (prefs) => presetPrimary(prefs) ?? 'claude';
@@ -14,8 +14,15 @@ const preferredPrimary = (prefs) => presetPrimary(prefs) ?? 'claude';
 const runPrimary = (state, prefs) => (FAMILIES.includes(state.primary) ? state.primary : preferredPrimary(prefs));
 const familyModel = (family, prefs) => prefs.models?.[family] ?? DEFAULT_MODELS[family];
 
-// Pi may expose the same configured model under a different provider alias.
-const sessionPrimary = (id, prefs) => id ? FAMILIES.find((f) => bare(familyModel(f, prefs)) === bare(id)) ?? null : null;
+// Prefer the configured provider, then allow aliases without losing the model namespace.
+// Only an absent match (undefined), never an ambiguous one (null), permits name inference.
+function configuredFamily(id, prefs) {
+  const exact = FAMILIES.filter((f) => familyModel(f, prefs) === id);
+  const matches = exact.length ? exact : FAMILIES.filter((f) => modelId(familyModel(f, prefs)) === modelId(id));
+  return matches.length > 1 ? null : matches[0];
+}
+
+const sessionPrimary = (id, prefs) => id ? configuredFamily(id, prefs) ?? null : null;
 
 const phasePreference = (phases, prefs) => prefs[phases?.[0]]?.model;
 function phaseFamily(phases, state, prefs) {
@@ -35,11 +42,13 @@ const has = (step, list) => (step?.phases ?? []).some((p) => list.includes(p));
 // null when it names neither.
 function modelFamily(id, prefs) {
   if (typeof id !== 'string' || !id) return null;
-  const exact = sessionPrimary(id, prefs);
-  if (exact) return exact;
-  if (/claude|opus|sonnet|haiku/i.test(id)) return 'claude';
-  if (/gpt|codex|openai/i.test(id)) return 'openai';
-  return null;
+  const configured = configuredFamily(id, prefs);
+  if (configured !== undefined) return configured;
+  const name = modelId(id);
+  const claude = /claude|opus|sonnet|haiku/i.test(name);
+  const openai = /gpt|codex|openai/i.test(name);
+  if (claude === openai) return null;
+  return claude ? 'claude' : 'openai';
 }
 
 // The family a writing step runs on: the one it actually ran on once its model is recorded,
@@ -56,10 +65,17 @@ function stepFamily(state, step, prefs) {
   return other(writerFamily(writerOf(state, step), state, prefs));
 }
 
+// Architecture is normally design work, but can implement a refactor on its own.
+function architectureImplements(type, phases) {
+  return type === 'refactor' && !phases.some((p) => ['implementation', 'refactoring'].includes(p));
+}
+
 // The step that wrote the code a review step reviews: the last earlier writing step, or null.
 function writerOf(state, step) {
   const at = state.steps.indexOf(step);
-  return state.steps.slice(0, at < 0 ? state.steps.length : at).reverse().find((s) => has(s, WRITING_PHASES)) ?? null;
+  const writing = architectureImplements(state.type, state.steps.flatMap((s) => s.phases))
+    ? [...WRITING_PHASES, 'architecture'] : WRITING_PHASES;
+  return state.steps.slice(0, at < 0 ? state.steps.length : at).reverse().find((s) => has(s, writing)) ?? null;
 }
 
 // What a review's fixes run on: the model and effort the code's writer ran on, else its
@@ -115,4 +131,4 @@ function primaryAnswer(state, prefs, answer) {
   return (options.find((o) => o.family === answer) ?? options[Number(answer) - 1])?.family ?? null;
 }
 
-module.exports = { FAMILIES, REVIEW_PHASES, isModel, sessionPrimary, modelFamily, crossFamily, fixesDispatch, presetPrimary, preferredPrimary, primaryPreset, runPrimary, stepFamily, stepModel, modelsLine, primaryOptions, primaryQuestion, primaryAnswer };
+module.exports = { FAMILIES, REVIEW_PHASES, architectureImplements, isModel, sessionPrimary, modelFamily, crossFamily, fixesDispatch, presetPrimary, preferredPrimary, primaryPreset, runPrimary, stepFamily, stepModel, modelsLine, primaryOptions, primaryQuestion, primaryAnswer };

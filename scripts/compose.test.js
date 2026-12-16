@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
+const models = require('./lib/models');
 
 const pick = (skill, reason = `${skill} fits`) => ({ skill, reason });
 const phase = (name, skill, extra = {}) => ({ phase: name, reason: `the task needs ${name}`, default: pick(skill), alternatives: [], ...extra });
@@ -76,6 +77,31 @@ test('compose --new builds a selecting state from the classification and the sel
   assert.equal(s.classification.policy, 3);
   assert.equal(s.requested, undefined);
   assert.deepEqual(f.ids(), ['specification', 'branch', 'implementation', 'testing', 'review', 'verification', 'pull-request']);
+});
+
+test('review overrides cannot use a provider alias as proof of family', () => {
+  const writer = { phases: ['implementation'], model: 'openai-codex/gpt-6.3-astra' };
+  const review = { phases: ['review'] };
+  const state = { steps: [writer, review] };
+  const proxy = 'claude-proxy/gpt-6.2-sol';
+  assert.equal(models.modelFamily(proxy, {}), 'openai');
+  assert.equal(models.stepModel(state, review, { review: { model: proxy } }), 'claude-bridge/claude-opus-5-5');
+  writer.model = 'anthropic/claude-opus-5-5';
+  assert.equal(models.stepModel(state, review, { review: { model: proxy } }), proxy);
+  const unknown = 'openai-compatible/unknown-model';
+  assert.equal(models.stepModel(state, review, { review: { model: unknown } }), 'openai-codex/gpt-6-sol');
+  assert.equal(models.modelFamily('gateway/claude-gpt', {}), null);
+});
+
+test('session routing preserves namespaces and accepts only unambiguous provider aliases', () => {
+  const prefs = { models: { claude: 'gateway/anthropic/latest', openai: 'gateway/openai/latest' } };
+  assert.equal(models.sessionPrimary('gateway/openai/latest', prefs), 'openai');
+  assert.equal(models.sessionPrimary('alias/openai/latest', prefs), 'openai');
+  assert.equal(models.sessionPrimary('gateway/other/latest', prefs), null);
+  const shared = { models: { claude: 'first/gpt', openai: 'second/gpt' } };
+  assert.equal(models.sessionPrimary('second/gpt', shared), 'openai');
+  assert.equal(models.sessionPrimary('alias/gpt', shared), null);
+  assert.equal(models.modelFamily('alias/gpt', shared), null);
 });
 
 test('Opus and Astra orchestrators swap writers and keep both reviews cross-family', (t) => {
@@ -185,6 +211,17 @@ test('refactor: code-understanding before the specification; refactoring or arch
   f.ok(f.compose({ classification: REFACTOR, selection: { ...FEATURE, phases: [...front, ...without('implementation', 'testing')],
     omitted: [...FEATURE.omitted, implemented] } }));
   assert.deepEqual(f.ids(), ['code-understanding', 'specification', 'branch', 'architecture', 'review', 'verification', 'pull-request']);
+  const prefs = { implementation: { model: 'opposite' } };
+  for (const primary of ['claude', 'openai']) {
+    const state = { ...f.read(), primary };
+    const writer = state.steps.find((s) => s.id === 'architecture');
+    const review = state.steps.find((s) => s.id === 'review');
+    writer.model = models.stepModel(state, writer, prefs);
+    review.model = models.stepModel(state, review, prefs);
+    assert.notEqual(review.model, writer.model);
+    assert.equal(models.crossFamily(state, review, prefs), true);
+    assert.equal(models.fixesDispatch(state, review, prefs).model, writer.model);
+  }
   // A shared design and refactoring step executes once, after the branch.
   const shared = 'mattpocock/improve-codebase-architecture';
   f.ok(f.compose({ classification: REFACTOR, selection: {
